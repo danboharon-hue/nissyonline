@@ -5,7 +5,7 @@ const { execFile } = require('child_process');
 
 const PORT = process.env.PORT || 3000;
 const NISSY_PATH = process.env.NISSY_PATH || path.join(__dirname, 'nissy');
-const TIMEOUT = 18000000; // 5 hours
+const TIMEOUT = 30 * 60 * 1000; // 30 minutes
 
 // Only allow safe cube notation characters
 const SAFE_INPUT = /^[A-Za-z0-9' ()\-\[\]]*$/;
@@ -27,14 +27,25 @@ function filterWarnings(text) {
   for (const line of lines) {
     if (line.startsWith('--- Warning ---')) { inWarning = true; continue; }
     if (line.startsWith('---------------')) { inWarning = false; continue; }
-    if (!inWarning) filtered.push(line);
+    if (inWarning) continue;
+    if (line.startsWith('Cannot load ')) continue;
+    if (line.startsWith('Step is final')) continue;
+    if (line.match(/^generating.*threads?/i)) continue;
+    filtered.push(line);
   }
   return filtered.join('\n').trim();
 }
 
-function runNissy(args) {
+// Solves in progress that the page may ask to stop: id chosen by the page -> stop function
+const running = new Map();
+const SOLVE_ID = /^[a-f0-9]{32}$/;
+
+// Stops the solver when the visitor leaves or presses Stop, so that
+// abandoned searches do not keep running until the timeout.
+// Cloud Run does not tell us that a visitor left, so there the page calls /api/stop.
+function runNissy(args, res, id) {
   return new Promise((resolve, reject) => {
-    execFile(NISSY_PATH, args, { timeout: TIMEOUT }, (err, stdout, stderr) => {
+    const child = execFile(NISSY_PATH, args, { timeout: TIMEOUT }, (err, stdout, stderr) => {
       // Always check stdout first — nissy may exit non-zero due to
       // missing optional tables but still produce valid output
       const out = filterWarnings(stdout || '');
@@ -53,6 +64,20 @@ function runNissy(args) {
       }
       resolve('');
     });
+    const stop = () => {
+      if (res.writableFinished || child.exitCode !== null) return;
+      console.log('Solve stopped: visitor left or pressed Stop');
+      child.kill('SIGKILL');
+    };
+    if (res.destroyed) stop();
+    else {
+      res.once('close', stop);
+      if (id) running.set(id, stop);
+      child.once('close', () => {
+        res.removeListener('close', stop);
+        if (id && running.get(id) === stop) running.delete(id);
+      });
+    }
   });
 }
 
@@ -71,6 +96,12 @@ function readBody(req) {
   });
 }
 
+function setCORS(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
 function sendJSON(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
@@ -82,9 +113,8 @@ async function handleAPI(req, res) {
 
   try {
     if (route === '/api/steps' && req.method === 'GET') {
-      const output = await runNissy(['steps']);
-      // Filter out steps that require the nxopt31 table (crashes on <8GB RAM)
-      const SKIP = new Set(['optimal', 'light']);
+      const output = await runNissy(['steps'], res);
+      const SKIP = new Set(['light']);
       const steps = output.split('\n')
         .map(line => {
           const match = line.match(/^(\S+)\s+(.+)$/);
@@ -103,6 +133,13 @@ async function handleAPI(req, res) {
 
     const body = await readBody(req);
 
+    if (route === '/api/stop') {
+      const stop = running.get(body.id);
+      if (stop) stop();
+      sendJSON(res, 200, { stopped: !!stop });
+      return;
+    }
+
     if (route === '/api/solve') {
       const step = sanitize(body.step);
       const scramble = sanitize(body.scramble);
@@ -116,7 +153,8 @@ async function handleAPI(req, res) {
         if (opts) args.push(...opts.split(/\s+/));
       }
       args.push(scramble);
-      const output = await runNissy(args);
+      const id = SOLVE_ID.test(body.id) ? body.id : undefined;
+      const output = await runNissy(args, res, id);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -125,7 +163,7 @@ async function handleAPI(req, res) {
       const args = ['scramble'];
       if (body.type) args.push(sanitize(body.type));
       if (body.count) args.push('-n', String(parseInt(body.count, 10) || 1));
-      const output = await runNissy(args);
+      const output = await runNissy(args, res);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -133,7 +171,7 @@ async function handleAPI(req, res) {
     if (route === '/api/invert') {
       const scramble = sanitize(body.scramble);
       if (!scramble) { sendJSON(res, 400, { error: 'scramble is required' }); return; }
-      const output = await runNissy(['invert', scramble]);
+      const output = await runNissy(['invert', scramble], res);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -141,7 +179,7 @@ async function handleAPI(req, res) {
     if (route === '/api/print') {
       const scramble = sanitize(body.scramble);
       if (!scramble) { sendJSON(res, 400, { error: 'scramble is required' }); return; }
-      const output = await runNissy(['print', scramble]);
+      const output = await runNissy(['print', scramble], res);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -149,7 +187,7 @@ async function handleAPI(req, res) {
     if (route === '/api/cleanup') {
       const scramble = sanitize(body.scramble);
       if (!scramble) { sendJSON(res, 400, { error: 'scramble is required' }); return; }
-      const output = await runNissy(['cleanup', scramble]);
+      const output = await runNissy(['cleanup', scramble], res);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -157,7 +195,7 @@ async function handleAPI(req, res) {
     if (route === '/api/unniss') {
       const scramble = sanitize(body.scramble);
       if (!scramble) { sendJSON(res, 400, { error: 'scramble is required' }); return; }
-      const output = await runNissy(['unniss', scramble]);
+      const output = await runNissy(['unniss', scramble], res);
       sendJSON(res, 200, { result: output });
       return;
     }
@@ -177,6 +215,12 @@ const MIME = {
 
 const server = http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/')) {
+    setCORS(req, res);
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     return handleAPI(req, res);
   }
 

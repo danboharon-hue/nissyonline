@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nissy Web</title>
+<meta name="description" content="A useful tool for FMC. Write your solution and find optimal solutions for each step.">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XNR435FJ3T"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-XNR435FJ3T');
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,11 +20,12 @@
 
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background: #0f0f17;
+    background: #0c0c12;
     color: #f0f0f0;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+    overflow-x: hidden;
   }
 
   /* Header */
@@ -26,7 +35,7 @@
     border-bottom: 1px solid rgba(255,255,255,0.06);
   }
   header h1 {
-    font-size: 2rem;
+    font-size: 2.75rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     background: linear-gradient(135deg, #e94560, #ff6b81);
@@ -49,25 +58,26 @@
     padding: 1rem 1rem 0;
   }
   .tab {
-    padding: 0.5rem 1.25rem;
+    padding: 0.5rem 1rem;
+    min-height: 44px;
     cursor: pointer;
-    border: 1px solid transparent;
+    border: 0;
     background: transparent;
-    color: #5a5a72;
+    color: #aaaaba;
     font-family: inherit;
     font-size: 0.875rem;
     font-weight: 500;
-    border-radius: 8px;
-    transition: all 0.2s ease;
+    text-underline-offset: 0.3em;
   }
-  .tab:hover {
-    color: #9a9ab0;
-    background: rgba(255,255,255,0.03);
-  }
-  .tab.active {
+  .tab:hover, .tab:active, .tab.active {
     color: #f0f0f0;
-    background: rgba(233,69,96,0.1);
-    border-color: rgba(233,69,96,0.2);
+    background: transparent;
+    transform: none;
+    text-decoration: underline;
+  }
+  .tab:focus-visible {
+    outline: 2px solid #aaaaba;
+    outline-offset: 2px;
   }
 
   /* Layout */
@@ -86,7 +96,7 @@
   .card {
     background: rgba(22,22,37,0.8);
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 16px;
+    border-radius: 12px;
     padding: 2rem;
     backdrop-filter: blur(20px);
     box-shadow: 0 4px 24px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
@@ -109,7 +119,7 @@
     padding: 0.75rem 1rem;
     background: rgba(15,15,23,0.8);
     border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 10px;
+    border-radius: 7px;
     color: #f0f0f0;
     font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
     font-size: 0.9rem;
@@ -119,40 +129,79 @@
   }
   input:focus, select:focus, textarea:focus {
     outline: none;
-    border-color: rgba(233,69,96,0.5);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.3), 0 0 0 3px rgba(233,69,96,0.1);
+    border-color: #858599;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
   }
   input::placeholder { color: #3a3a50; }
   select { cursor: pointer; }
   select option { background: #161625; }
+  select option.highlighted { color: #e94560; font-weight: 600; }
 
-  /* Checkbox */
-  .checkbox-row {
+  /* Toggle Switch */
+  .toggle-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1.25rem;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
   }
-  .checkbox-row input[type="checkbox"] {
+  .toggle-switch {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+  }
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
     width: 18px;
     height: 18px;
-    margin: 0;
-    accent-color: #e94560;
-    cursor: pointer;
-    border-radius: 4px;
+    background: #5a5a72;
+    border-radius: 50%;
+    transition: all 0.3s ease;
   }
-  .checkbox-row label {
+  .toggle-switch input:checked + .toggle-slider {
+    background: rgba(233,69,96,0.2);
+    border-color: rgba(233,69,96,0.4);
+  }
+  .toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(20px);
+    background: #e94560;
+  }
+  .toggle-switch input:focus-visible + .toggle-slider {
+    outline: 2px solid #9898aa;
+    outline-offset: 2px;
+  }
+  .toggle-label {
     margin: 0;
     text-transform: none;
     font-size: 0.875rem;
     color: #9a9ab0;
     cursor: pointer;
     letter-spacing: 0;
+    user-select: none;
   }
+  .toggle-label.active { color: #e94560; }
 
   /* Field rows */
-  .field-row { display: flex; gap: 1rem; align-items: flex-end; }
-  .field-row > * { flex: 1; }
+  .field-row { display: flex; gap: 1rem; align-items: flex-start; }
+  .field-row > * { flex: 1; min-width: 0; }
 
   .options-row {
     display: flex;
@@ -160,7 +209,7 @@
     margin-bottom: 0;
     flex-wrap: wrap;
   }
-  .options-row > div { flex: 1; min-width: 140px; }
+  .options-row > div { flex: 1; min-width: 120px; }
 
   /* Buttons */
   button {
@@ -168,22 +217,19 @@
     background: linear-gradient(135deg, #e94560, #d63851);
     color: #fff;
     border: none;
-    border-radius: 10px;
+    border-radius: 7px;
     cursor: pointer;
     font-family: inherit;
     font-size: 0.875rem;
     font-weight: 600;
     transition: all 0.2s ease;
-    box-shadow: 0 2px 8px rgba(233,69,96,0.25);
   }
   button:hover {
     background: linear-gradient(135deg, #ff5a75, #e94560);
-    box-shadow: 0 4px 16px rgba(233,69,96,0.35);
     transform: translateY(-1px);
   }
   button:active {
     transform: translateY(0);
-    box-shadow: 0 1px 4px rgba(233,69,96,0.2);
   }
   button:disabled {
     background: #2a2a3d;
@@ -205,10 +251,21 @@
 
   .btn-stop {
     background: linear-gradient(135deg, #c0392b, #e74c3c);
-    box-shadow: 0 2px 10px rgba(231,76,60,0.3);
   }
   .btn-stop:hover {
-    box-shadow: 0 4px 20px rgba(231,76,60,0.5);
+  }
+  .btn-reset {
+    background: rgba(255,255,255,0.06);
+    box-shadow: none;
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #9a9ab0;
+    font-weight: 500;
+  }
+  .btn-reset:hover {
+    background: rgba(255,255,255,0.12);
+    box-shadow: none;
+    border-color: rgba(255,255,255,0.18);
+    color: #f0f0f0;
   }
   .elapsed { color: #9a9ab0; font-size: 0.85rem; margin-left: 0.5rem; }
 
@@ -220,14 +277,46 @@
   }
 
   /* Result boxes */
+  .result-wrapper {
+    position: relative;
+  }
+  .result-header {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.5rem;
+  }
+  .copy-btn {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #666;
+    font-size: 12px;
+    padding: 4px 8px;
+    transition: color 0.2s;
+  }
+  .copy-btn:hover {
+    color: #aaa;
+  }
+  .copy-btn.visible { display: flex; }
+  .copy-btn.copied {
+    color: #4ade80;
+  }
+  .copy-btn svg {
+    width: 14px;
+    height: 14px;
+  }
   .result-box {
     background: rgba(15,15,23,0.8);
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 12px;
+    border-radius: 9px;
     padding: 1.25rem;
     margin-top: 0;
     min-height: 72px;
     white-space: pre-wrap;
+    word-break: break-word;
     font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
     font-size: 0.875rem;
     line-height: 1.6;
@@ -245,7 +334,7 @@
   .cube-state {
     background: rgba(15,15,23,0.8);
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 12px;
+    border-radius: 9px;
     padding: 1.25rem;
     margin-top: 1rem;
     font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
@@ -280,25 +369,204 @@
     margin-bottom: 0;
   }
 
-  /* Footer */
-  footer {
-    text-align: center;
-    padding: 1.5rem;
-    color: #3a3a50;
+  /* Result filters */
+  .result-filters {
+    display: none;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    background: rgba(22,22,37,0.6);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 7px;
+  }
+  .result-filters.visible { display: block; }
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .filter-row:last-child { margin-bottom: 0; }
+  .filter-label {
+    color: #9a9ab0;
     font-size: 0.75rem;
-    border-top: 1px solid rgba(255,255,255,0.04);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    min-width: 50px;
+    margin: 0;
   }
-  footer a {
+  .filter-pills {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+  .filter-pill {
+    padding: 0.3rem 0.75rem;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    color: #9a9ab0;
+    font-size: 0.8rem;
+    font-family: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: none;
+  }
+  .filter-pill:hover {
+    background: rgba(255,255,255,0.08);
+    color: #f0f0f0;
+    transform: none;
+    box-shadow: none;
+  }
+  .filter-pill.active {
+    background: rgba(233,69,96,0.15);
+    border-color: rgba(233,69,96,0.3);
+    color: #e94560;
+  }
+  .filter-pill.type-normal.active {
+    background: rgba(52,152,219,0.15);
+    border-color: rgba(52,152,219,0.4);
+    color: #3498db;
+  }
+  .filter-pill.type-inverse.active {
+    background: rgba(231,76,60,0.15);
+    border-color: rgba(231,76,60,0.4);
+    color: #e74c3c;
+  }
+  .filter-pill.type-niss.active {
+    background: rgba(142,68,230,0.15);
+    border-color: rgba(142,68,230,0.4);
+    color: #8e44e6;
+  }
+  .filter-count {
     color: #5a5a72;
-    text-decoration: none;
+    font-size: 0.75rem;
+    margin-left: auto;
   }
-  footer a:hover { color: #9a9ab0; }
+
+  /* EO axis colored faces */
+  .face-F { color: #27ae60; font-weight: 700; }
+  .face-B { color: #3498db; font-weight: 700; }
+  .face-U { color: #ffffff; font-weight: 700; }
+  .face-D { color: #f1c40f; font-weight: 700; }
+  .face-R { color: #e74c3c; font-weight: 700; }
+  .face-L { color: #e67e22; font-weight: 700; }
+
+  .site-note {
+    padding: 0.5rem 1rem 1.25rem;
+    color: #9898aa;
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  /* Custom Select */
+  .custom-select-wrapper {
+    position: relative;
+    width: 100%;
+    margin-bottom: 1.25rem;
+    min-width: 0;
+  }
+  .custom-select-trigger {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(15,15,23,0.8);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 7px;
+    color: #f0f0f0;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 0.9rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
+    transition: all 0.2s ease;
+    user-select: none;
+    box-sizing: border-box;
+    text-align: left;
+  }
+  .custom-select-trigger:focus {
+    outline: none;
+    border-color: #858599;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .custom-select-trigger.open {
+    border-color: #858599;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .select-arrow {
+    color: #5a5a72;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+  }
+  .custom-select-trigger.open .select-arrow {
+    transform: rotate(180deg);
+  }
+  .custom-select-dropdown {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: #161625;
+    border: 1px solid #555568;
+    border-top: none;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+    max-height: 320px;
+    overflow-y: auto;
+    z-index: 1000;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .custom-select-dropdown.open {
+    display: block;
+  }
+  .custom-select-dropdown::-webkit-scrollbar {
+    width: 4px;
+  }
+  .custom-select-dropdown::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .custom-select-dropdown::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.15);
+    border-radius: 2px;
+  }
+  .custom-option {
+    padding: 0.4rem 1rem;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 0.82rem;
+    color: #f0f0f0;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    line-height: 1.4;
+  }
+  .custom-option:last-child { border-bottom: none; }
+  .custom-option:hover {
+    background: rgba(255,255,255,0.07);
+    color: #fff;
+  }
+  .custom-option.selected {
+    color: #e94560;
+    background: rgba(233,69,96,0.1);
+  }
+  .custom-option.highlighted {
+    color: #e94560;
+    font-weight: 600;
+  }
+  .custom-option.highlighted.selected {
+    background: rgba(233,69,96,0.14);
+  }
 
   /* Responsive */
   @media (max-width: 600px) {
     header { padding: 1.5rem 1rem 1rem; }
-    header h1 { font-size: 1.5rem; }
-    .card { padding: 1.25rem; border-radius: 12px; }
+    header h1 { font-size: 2rem; }
+    .card { padding: 1.25rem; border-radius: 9px; }
     .tabs { gap: 0.25rem; flex-wrap: wrap; justify-content: center; }
     .tab { padding: 0.4rem 0.9rem; font-size: 0.8rem; }
     .options-row { flex-direction: column; gap: 0; }
@@ -308,9 +576,22 @@
 </head>
 <body>
 
+
 <header>
   <h1>Nissy Web</h1>
-  <p>Rubik's Cube Solver &amp; FMC Assistant</p>
+  <p>Created by <a href="https://www.instagram.com/danbo_haron?igsh=emFxNTVwNW01NDM1" target="_blank" style="color: #c084fc; text-decoration: none;">Danbo</a></p>
+  <p style="margin-top: 0.75rem; color: #5a5a72; font-size: 0.85rem;">
+    You are also welcome to use my sites |
+    <a href="https://eotrainerfmc.com/" target="_blank" style="color: #9a9ab0; text-decoration: none; transition: color 0.2s;">EO Trainer</a> |
+    <a href="https://drsolver.com/" target="_blank" style="color: #9a9ab0; text-decoration: none; transition: color 0.2s;">DR Solver</a> |
+    <a href="https://htrtrainer.com/" target="_blank" style="color: #9a9ab0; text-decoration: none; transition: color 0.2s;">HTR Trainer</a> |
+    <a href="https://vrfmc.com/" target="_blank" style="color: #9a9ab0; text-decoration: none; transition: color 0.2s;">VR Finder</a> |
+    <a href="https://cubecli.com/" target="_blank" style="color: #4ade80; text-decoration: none; transition: color 0.2s;">Cubelib</a>
+    <br><span style="font-size: 0.8rem;">More comfortable interface and more tools!</span>
+  </p>
+  <p style="margin-top: 0.5rem; color: #5a5a72; font-size: 0.8rem;">
+    Online version of NISSY by Sebastiano Tronto
+  </p>
 </header>
 
 <div class="tabs">
@@ -323,45 +604,96 @@
   <!-- SOLVE TAB -->
   <div class="panel active" id="panel-solve">
     <div class="card">
-      <div class="field-row">
+      <div>
         <div>
-          <label for="solve-step">Step</label>
-          <select id="solve-step">
-            <option value="">Loading steps...</option>
-          </select>
+          <label>Step</label>
+          <div class="custom-select-wrapper" id="step-wrapper" style="width:100%; max-width:100%;">
+            <div class="custom-select-trigger" id="step-trigger" tabindex="0">
+              <span id="step-label" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;">Loading steps...</span>
+              <svg class="select-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="custom-select-dropdown" id="step-dropdown"></div>
+          </div>
+          <input type="hidden" id="solve-step" value="">
         </div>
       </div>
 
-      <label for="solve-scramble">Scramble</label>
-      <input type="text" id="solve-scramble" placeholder="e.g. R U R' U' F R2 D' B">
+      <label for="solve-scramble" style="margin-top:0;">Scramble</label>
+      <textarea id="solve-scramble" rows="1" placeholder="e.g. R U R' U' F R2 D' B" style="resize: none; overflow: hidden;"></textarea>
 
       <div class="options-row">
         <div>
           <label for="solve-max">Max moves (-M)</label>
-          <input type="number" id="solve-max" min="0" max="30" value="" placeholder="auto">
+          <input type="number" id="solve-max" min="0" max="30" value="" placeholder="AUTO">
         </div>
         <div>
-          <label for="solve-sols">Solutions (-n)</label>
-          <input type="number" id="solve-sols" min="1" max="100" value="1">
+          <label for="solve-sols">Solutions to show <span style="text-transform: none;">(-n)</span></label>
+          <input type="text" id="solve-sols" value="" placeholder="all">
         </div>
         <div>
-          <label for="solve-optimal">Optimal (-o)</label>
+          <label for="solve-optimal">Near-optimal (-O)</label>
           <input type="number" id="solve-optimal" min="0" max="10" value="" placeholder="off">
         </div>
       </div>
 
-      <div class="checkbox-row">
-        <input type="checkbox" id="solve-inverse">
-        <label for="solve-inverse">Inverse (-N)</label>
-        <span class="hint" id="inverse-hint" style="display:none; color:#e94560; font-size:0.8rem; margin-left:0.5rem;">
-          ⚠ Very slow on DR/HTR steps — may time out
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="solve-inverse">
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="toggle-label" id="inverse-label" onclick="document.getElementById('solve-inverse').click()">NISS (-N)</span>
+        <span class="hint" id="inverse-hint" style="display:none; color:#e94560; font-size:0.8rem; margin-left:0.25rem;">
+          Very slow on DR/HTR steps
         </span>
+      </div>
+
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="solve-linear">
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="toggle-label" id="linear-label" onclick="document.getElementById('solve-linear').click()">Linear (-L) &mdash; search normal + inverse without NISS</span>
+      </div>
+
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="solve-allsols">
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="toggle-label" id="allsols-label" onclick="document.getElementById('solve-allsols').click()">Show all solutions (-a) &mdash; don't filter duplicates</span>
       </div>
 
       <div class="btn-group">
         <button id="btn-solve">Solve</button>
         <button id="btn-stop" class="btn-stop" style="display:none">Stop</button>
         <button id="btn-print-solve" class="btn-secondary">Show Cube State</button>
+        <button id="btn-reset-solve" class="btn-reset">Reset</button>
+      </div>
+
+      <div id="solve-filters" class="result-filters">
+        <div class="filter-row">
+          <span class="filter-label">Moves</span>
+          <div class="filter-pills" id="length-pills"></div>
+          <span class="filter-count" id="filter-count"></span>
+        </div>
+        <div class="filter-row">
+          <span class="filter-label">Type</span>
+          <div class="filter-pills" id="type-pills">
+            <button class="filter-pill active" data-filter="all">All</button>
+            <button class="filter-pill type-normal" data-filter="normal">Normal</button>
+            <button class="filter-pill type-inverse" data-filter="inverse">Inverse</button>
+            <button class="filter-pill type-niss" data-filter="niss">NISS</button>
+          </div>
+        </div>
+        <div class="filter-row" id="axis-filter-row" style="display:none">
+          <span class="filter-label">Axis</span>
+          <div class="filter-pills" id="axis-pills">
+            <button class="filter-pill active" data-axis="all">All</button>
+            <button class="filter-pill" data-axis="fb"><span class="face-F">F</span>/<span class="face-B">B</span></button>
+            <button class="filter-pill" data-axis="rl"><span class="face-R">R</span>/<span class="face-L">L</span></button>
+            <button class="filter-pill" data-axis="ud"><span class="face-U">U</span>/<span class="face-D">D</span></button>
+          </div>
+        </div>
       </div>
 
       <div id="solve-result" class="result-box">
@@ -377,20 +709,12 @@
       <label for="scramble-type">Type</label>
       <select id="scramble-type">
         <option value="">Random state (default)</option>
-        <option value="eo">EO on random axis</option>
-        <option value="eofb">EO on F/B</option>
-        <option value="eorl">EO on R/L</option>
-        <option value="eoud">EO on U/D</option>
-        <option value="co">CO on random axis</option>
-        <option value="cofb">CO on F/B</option>
-        <option value="corl">CO on R/L</option>
-        <option value="coud">CO on U/D</option>
-        <option value="dr">DR on random axis</option>
-        <option value="drud">DR on U/D</option>
-        <option value="drrl">DR on R/L</option>
-        <option value="drfb">DR on F/B</option>
-        <option value="htr">HTR</option>
-        <option value="corners">Corners solved</option>
+        <option value="eo">EO solved (on F/B)</option>
+        <option value="dr">DR solved (on U/D)</option>
+        <option value="htr">HTR solved</option>
+        <option value="corners">Only corners scrambled (edges solved)</option>
+        <option value="edges">Only edges scrambled (corners solved)</option>
+        <option value="fmc">FMC scramble (R' U' F ... R' U' F)</option>
       </select>
 
       <label>
@@ -400,10 +724,19 @@
 
       <div class="btn-group">
         <button id="btn-scramble">Generate Scramble</button>
+        <button id="btn-reset-scramble" class="btn-reset">Reset</button>
       </div>
 
-      <div id="scramble-result" class="result-box">
-        <span class="placeholder">Generated scrambles will appear here</span>
+      <div class="result-wrapper">
+        <div class="result-header">
+          <button class="copy-btn" id="copy-scramble" onclick="copyResult('scramble-result', 'copy-scramble')">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" stroke-width="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" stroke-width="2"/></svg>
+            Copy
+          </button>
+        </div>
+        <div id="scramble-result" class="result-box">
+          <span class="placeholder">Generated scrambles will appear here</span>
+        </div>
       </div>
     </div>
   </div>
@@ -412,26 +745,32 @@
   <div class="panel" id="panel-tools">
     <div class="card">
       <label for="tools-input">Scramble / Moves</label>
-      <input type="text" id="tools-input" placeholder="e.g. R U R' U'">
+      <textarea id="tools-input" rows="1" placeholder="e.g. R U R' U'" style="resize: none; overflow: hidden;"></textarea>
 
       <div class="btn-group">
         <button data-tool="invert">Invert</button>
         <button data-tool="cleanup">Cleanup</button>
         <button data-tool="unniss">Unniss</button>
         <button data-tool="print" class="btn-secondary">Print Cube State</button>
+        <button id="btn-reset-tools" class="btn-reset">Reset</button>
       </div>
 
-      <div id="tools-result" class="result-box">
-        <span class="placeholder">Results will appear here</span>
+      <div class="result-wrapper">
+        <div class="result-header">
+          <button class="copy-btn" id="copy-tools" onclick="copyResult('tools-result', 'copy-tools')">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" stroke-width="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" stroke-width="2"/></svg>
+            Copy
+          </button>
+        </div>
+        <div id="tools-result" class="result-box">
+          <span class="placeholder">Results will appear here</span>
+        </div>
       </div>
       <div id="tools-cube" class="cube-state" style="display:none"></div>
     </div>
   </div>
 </main>
-
-<footer>
-  Powered by <a href="https://github.com/sebastianotronto/nissy-classic" target="_blank" rel="noopener">Nissy</a> by Sebastiano Tronto
-</footer>
+<footer class="site-note">Maybe you can put me back on the Discord server <span aria-hidden="true">😥🙏🙏🙏</span></footer>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -449,6 +788,19 @@ $$('.tab').forEach(tab => {
 
 // API helper
 let currentController = null;
+let currentSolveId = null;
+
+// Tell the server to stop the running solve; also works while the page is closing
+function stopSolveOnServer() {
+  if (!currentSolveId) return;
+  navigator.sendBeacon('/api/stop', JSON.stringify({ id: currentSolveId }));
+  currentSolveId = null;
+}
+window.addEventListener('pagehide', () => {
+  if (!currentController) return;
+  stopSolveOnServer();
+  currentController.abort();
+});
 
 async function api(endpoint, opts = {}) {
   const isGet = !opts.body;
@@ -470,22 +822,37 @@ async function api(endpoint, opts = {}) {
 }
 
 function showResult(el, text, isError = false) {
-  el.textContent = text;
+  el.innerHTML = '<span class="result-text">' + text.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
   el.classList.toggle('error', isError);
+  // Show/hide copy button in wrapper
+  const wrapper = el.closest('.result-wrapper');
+  if (wrapper) {
+    const copyBtn = wrapper.querySelector('.copy-btn');
+    if (copyBtn) copyBtn.classList.toggle('visible', !isError && text);
+  }
 }
 
 let elapsedInterval = null;
 
 function showLoading(el) {
   const start = Date.now();
-  el.innerHTML = '<span class="spinner"></span> Working... <span class="elapsed" id="elapsed">0s</span>';
+  el.innerHTML = '<span class="spinner"></span> <span id="loading-msg">Working...</span> <span class="elapsed" id="elapsed">0s</span>';
+  // Hide copy button during loading
+  const wrapper = el.closest('.result-wrapper');
+  if (wrapper) {
+    const copyBtn = wrapper.querySelector('.copy-btn');
+    if (copyBtn) copyBtn.classList.remove('visible');
+  }
   el.classList.remove('error');
   clearInterval(elapsedInterval);
   elapsedInterval = setInterval(() => {
     const secs = Math.floor((Date.now() - start) / 1000);
     const mins = Math.floor(secs / 60);
     const el2 = document.getElementById('elapsed');
+    const msgEl = document.getElementById('loading-msg');
     if (el2) el2.textContent = mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+    if (msgEl && secs >= 5 && secs < 30) msgEl.textContent = 'Loading...';
+    else if (msgEl && secs >= 30) msgEl.textContent = 'Still working...';
   }, 1000);
 }
 
@@ -494,7 +861,32 @@ function stopLoading() {
   elapsedInterval = null;
 }
 
-// Show warning when Inverse is checked with heavy steps
+// Toggle label highlighting
+function setupToggle(checkboxId, labelId) {
+  const cb = $(`#${checkboxId}`);
+  const lbl = $(`#${labelId}`);
+  cb.addEventListener('change', () => lbl.classList.toggle('active', cb.checked));
+}
+setupToggle('solve-inverse', 'inverse-label');
+setupToggle('solve-linear', 'linear-label');
+setupToggle('solve-allsols', 'allsols-label');
+
+// -N and -L are mutually exclusive
+$('#solve-inverse').addEventListener('change', () => {
+  if ($('#solve-inverse').checked) {
+    $('#solve-linear').checked = false;
+    $('#linear-label').classList.remove('active');
+  }
+});
+$('#solve-linear').addEventListener('change', () => {
+  if ($('#solve-linear').checked) {
+    $('#solve-inverse').checked = false;
+    $('#inverse-label').classList.remove('active');
+    $('#inverse-hint').style.display = 'none';
+  }
+});
+
+// Show warning when NISS is checked with heavy steps
 const SLOW_INVERSE = /^(dr|htr|corners)/;
 function updateInverseHint() {
   const step = $('#solve-step').value;
@@ -502,23 +894,272 @@ function updateInverseHint() {
   $('#inverse-hint').style.display = (checked && SLOW_INVERSE.test(step)) ? 'inline' : 'none';
 }
 $('#solve-inverse').addEventListener('change', updateInverseHint);
-$('#solve-step').addEventListener('change', updateInverseHint);
+
+// Copy function
+const copyIcon = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" stroke-width="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" stroke-width="2"/></svg>';
+const checkIcon = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-width="2" d="M5 13l4 4L19 7"/></svg>';
+
+function copyResult(resultId, btnId) {
+  const el = document.getElementById(resultId);
+  const btn = document.getElementById(btnId);
+  const textEl = el.querySelector('.result-text');
+  const text = textEl ? textEl.innerText : (el.innerText || el.textContent);
+  navigator.clipboard.writeText(text.trim()).then(() => {
+    btn.classList.add('copied');
+    btn.innerHTML = checkIcon + ' Copied';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = copyIcon + ' Copy';
+    }, 1500);
+  });
+}
+
+// Reset buttons
+function resetResult(resultEl, placeholder, cubeEl) {
+  resultEl.innerHTML = `<span class="placeholder">${placeholder}</span>`;
+  resultEl.classList.remove('error');
+  // Hide copy button in wrapper
+  const wrapper = resultEl.closest('.result-wrapper');
+  if (wrapper) {
+    const copyBtn = wrapper.querySelector('.copy-btn');
+    if (copyBtn) copyBtn.classList.remove('visible');
+  }
+  if (cubeEl) { cubeEl.style.display = 'none'; cubeEl.textContent = ''; }
+}
+
+$('#btn-reset-solve').addEventListener('click', () => {
+  resetResult($('#solve-result'), 'Results will appear here', $('#solve-cube'));
+  allSolutions = [];
+  activeLengths.clear();
+  activeTypes.clear();
+  activeAxes.clear();
+  $('#solve-filters').classList.remove('visible');
+});
+$('#btn-reset-scramble').addEventListener('click', () => {
+  resetResult($('#scramble-result'), 'Generated scrambles will appear here');
+});
+$('#btn-reset-tools').addEventListener('click', () => {
+  resetResult($('#tools-result'), 'Results will appear here', $('#tools-cube'));
+});
+
+// Solution filtering
+let allSolutions = [];
+let activeLengths = new Set();   // empty = all
+let activeTypes = new Set();     // empty = all
+let activeAxes = new Set();      // empty = all
+
+function countMoves(sol) {
+  const clean = sol.replace(/\(\d+\)\s*$/, '').replace(/[()]/g, '').trim();
+  if (!clean) return 0;
+  return clean.split(/\s+/).length;
+}
+
+function classifySolution(sol) {
+  const trimmed = sol.replace(/\(\d+\)\s*$/, '').trim();
+  if (!trimmed.includes('(') && !trimmed.includes(')')) return 'normal';
+  const outside = trimmed.replace(/\([^)]*\)/g, '').trim();
+  if (!outside) return 'inverse';
+  return 'niss';
+}
+
+function detectEOAxis(sol) {
+  const clean = sol.replace(/\(\d+\)\s*$/, '').replace(/[()]/g, '').trim();
+  const moves = clean.split(/\s+/);
+  if (moves.length === 0) return null;
+  const lastMove = moves[moves.length - 1];
+  const face = lastMove.charAt(0);
+  if (face === 'F' || face === 'B') return 'fb';
+  if (face === 'R' || face === 'L') return 'rl';
+  if (face === 'U' || face === 'D') return 'ud';
+  return null;
+}
+
+function parseSolutions(text, isEO) {
+  return text.split('\n').filter(l => l.trim()).map(line => ({
+    text: line.trim(),
+    moves: countMoves(line),
+    type: classifySolution(line),
+    axis: isEO ? detectEOAxis(line) : null,
+  }));
+}
+
+function applyFilters() {
+  const filtered = allSolutions.filter(s => {
+    if (activeLengths.size > 0 && !activeLengths.has(s.moves)) return false;
+    if (activeTypes.size > 0 && !activeTypes.has(s.type)) return false;
+    if (activeAxes.size > 0 && !activeAxes.has(s.axis)) return false;
+    return true;
+  });
+  const resultEl = $('#solve-result');
+  if (filtered.length === 0) {
+    resultEl.textContent = '(no solutions match filters)';
+    resultEl.classList.remove('error');
+  } else {
+    resultEl.textContent = filtered.map(s => s.text).join('\n');
+    resultEl.classList.remove('error');
+  }
+  $('#filter-count').textContent = `${filtered.length} / ${allSolutions.length}`;
+}
+
+// Multi-select pill helper: clicking toggles individual values.
+// "All" clears the selection. If nothing is selected, everything shows.
+function setupMultiPills(containerSel, filterSet, valueAttr, applyFn) {
+  const container = $(containerSel);
+  if (!container) return;
+  const pills = container.querySelectorAll('.filter-pill');
+  pills.forEach(pill => {
+    pill.addEventListener('click', () => {
+      const val = pill.dataset[valueAttr];
+      if (val === 'all') {
+        filterSet.clear();
+        pills.forEach(p => {
+          if (p.dataset[valueAttr] === 'all') p.classList.add('active');
+          else p.classList.remove('active');
+        });
+      } else {
+        if (filterSet.has(val)) filterSet.delete(val);
+        else filterSet.add(val);
+        // Update visuals
+        const allPill = container.querySelector('[data-' + valueAttr + '="all"]');
+        if (filterSet.size === 0) {
+          if (allPill) allPill.classList.add('active');
+        } else {
+          if (allPill) allPill.classList.remove('active');
+        }
+        pill.classList.toggle('active', filterSet.has(val));
+      }
+      applyFn();
+    });
+  });
+}
+
+function isEOStep(step) {
+  return /^eo/.test(step);
+}
+
+function buildLengthPills(solutions) {
+  const container = $('#length-pills');
+  container.innerHTML = '';
+  const lengths = [...new Set(solutions.map(s => s.moves))].sort((a, b) => a - b);
+  // "All" pill
+  const allPill = document.createElement('button');
+  allPill.className = 'filter-pill active';
+  allPill.dataset.length = 'all';
+  allPill.textContent = 'All';
+  container.appendChild(allPill);
+  for (const len of lengths) {
+    const pill = document.createElement('button');
+    pill.className = 'filter-pill';
+    pill.dataset.length = String(len);
+    pill.textContent = String(len);
+    container.appendChild(pill);
+  }
+  // Wire up multi-select for length pills
+  const pills = container.querySelectorAll('.filter-pill');
+  pills.forEach(pill => {
+    pill.addEventListener('click', () => {
+      const val = pill.dataset.length;
+      if (val === 'all') {
+        activeLengths.clear();
+        pills.forEach(p => {
+          if (p.dataset.length === 'all') p.classList.add('active');
+          else p.classList.remove('active');
+        });
+      } else {
+        const num = parseInt(val, 10);
+        if (activeLengths.has(num)) activeLengths.delete(num);
+        else activeLengths.add(num);
+        const allPill = container.querySelector('[data-length="all"]');
+        if (activeLengths.size === 0) {
+          if (allPill) allPill.classList.add('active');
+        } else {
+          if (allPill) allPill.classList.remove('active');
+        }
+        pill.classList.toggle('active', activeLengths.has(num));
+      }
+      applyFilters();
+    });
+  });
+}
+
+function showFilters(text, step) {
+  const isEO = isEOStep(step);
+  allSolutions = parseSolutions(text, isEO);
+  if (allSolutions.length < 2) {
+    $('#solve-filters').classList.remove('visible');
+    return;
+  }
+  activeLengths.clear();
+  activeTypes.clear();
+  activeAxes.clear();
+  buildLengthPills(allSolutions);
+  $$('#type-pills .filter-pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+  $$('#axis-pills .filter-pill').forEach(p => p.classList.toggle('active', p.dataset.axis === 'all'));
+  $('#axis-filter-row').style.display = isEO ? 'flex' : 'none';
+  $('#solve-filters').classList.add('visible');
+  $('#filter-count').textContent = `${allSolutions.length} / ${allSolutions.length}`;
+}
+
+setupMultiPills('#type-pills', activeTypes, 'filter', applyFilters);
+setupMultiPills('#axis-pills', activeAxes, 'axis', applyFilters);
 
 // Load steps on startup
+const HIGHLIGHT_STEPS = new Set(['optimal', 'eo', 'dr', 'htr', 'htrfin']);
+
+function setStep(value, label) {
+  $('#solve-step').value = value;
+  $('#step-label').textContent = label;
+  // Update selected state in dropdown
+  $$('.custom-option').forEach(o => o.classList.toggle('selected', o.dataset.value === value));
+  updateInverseHint();
+}
+
+function toggleDropdown(open) {
+  $('#step-trigger').classList.toggle('open', open);
+  $('#step-dropdown').classList.toggle('open', open);
+}
+
+// Custom dropdown interactions
+$('#step-trigger').addEventListener('click', () => {
+  const isOpen = $('#step-dropdown').classList.contains('open');
+  toggleDropdown(!isOpen);
+});
+$('#step-trigger').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDropdown(!$('#step-dropdown').classList.contains('open')); }
+  if (e.key === 'Escape') toggleDropdown(false);
+});
+document.addEventListener('click', e => {
+  if (!$('#step-wrapper').contains(e.target)) toggleDropdown(false);
+});
+
 async function loadSteps() {
   try {
     const data = await api('steps');
-    const sel = $('#solve-step');
-    sel.innerHTML = '';
+    const dropdown = $('#step-dropdown');
+    dropdown.innerHTML = '';
+    let defaultValue = '', defaultLabel = '';
     for (const s of data.steps) {
-      const opt = document.createElement('option');
-      opt.value = s.id;
-      opt.textContent = `${s.id} - ${s.description}`;
-      sel.appendChild(opt);
+      const opt = document.createElement('div');
+      opt.className = 'custom-option' + (HIGHLIGHT_STEPS.has(s.id) ? ' highlighted' : '');
+      opt.dataset.value = s.id;
+      opt.textContent = `${s.id} — ${s.description}`;
+      opt.addEventListener('click', () => {
+        setStep(s.id, opt.textContent);
+        toggleDropdown(false);
+      });
+      dropdown.appendChild(opt);
+      // Default to EO on any axis
+      if (s.id === 'eo') { defaultValue = s.id; defaultLabel = opt.textContent; }
     }
+    if (!defaultValue && dropdown.firstChild) {
+      defaultValue = dropdown.firstChild.dataset.value;
+      defaultLabel = dropdown.firstChild.textContent;
+    }
+    setStep(defaultValue, defaultLabel);
   } catch (e) {
     console.error('Failed to load steps:', e);
-    $('#solve-step').innerHTML = '<option value="eo">eo (fallback)</option>';
+    $('#step-label').textContent = 'eo — EO on any axis (fallback)';
+    $('#solve-step').value = 'eo';
   }
 }
 loadSteps();
@@ -532,39 +1173,53 @@ $('#btn-solve').addEventListener('click', async () => {
   const resultEl = $('#solve-result');
   showLoading(resultEl);
   $('#solve-cube').style.display = 'none';
+  $('#solve-filters').classList.remove('visible');
 
   // Show stop button, hide solve button
   $('#btn-solve').style.display = 'none';
   $('#btn-stop').style.display = 'inline-flex';
 
   currentController = new AbortController();
+  currentSolveId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
   try {
     let options = '';
     const maxVal = $('#solve-max').value;
-    const solsVal = $('#solve-sols').value;
+    const solsRaw = $('#solve-sols').value.trim();
+    const solsVal = solsRaw && solsRaw.toLowerCase() !== 'all' ? parseInt(solsRaw, 10) : 0;
     const optVal = $('#solve-optimal').value;
     if (maxVal) options += `-M ${maxVal} `;
-    if (solsVal && solsVal !== '1') options += `-n ${solsVal} `;
-    if (optVal) options += `-o ${optVal} `;
+    if (solsVal > 0) options += `-n ${solsVal} `;
+    if (optVal) {
+      const n = parseInt(optVal, 10);
+      if (n === 0) options += `-o `;
+      else options += `-O ${n} `;
+    }
     if ($('#solve-inverse').checked) options += `-N `;
+    if ($('#solve-linear').checked) options += `-L `;
+    if ($('#solve-allsols').checked) options += `-a `;
 
     const data = await api('solve', {
-      body: { step, scramble, options: options.trim() },
+      body: { step, scramble, options: options.trim(), id: currentSolveId },
       controller: currentController
     });
-    showResult(resultEl, data.result || '(no solution found)');
+    const result = data.result || '(no solution found)';
+    showResult(resultEl, result);
+    showFilters(result, step);
   } catch (e) {
     showResult(resultEl, e.message, true);
+    $('#solve-filters').classList.remove('visible');
   } finally {
     stopLoading();
     currentController = null;
+    currentSolveId = null;
     $('#btn-solve').style.display = 'inline-flex';
     $('#btn-stop').style.display = 'none';
   }
 });
 
 $('#btn-stop').addEventListener('click', () => {
+  stopSolveOnServer();
   if (currentController) currentController.abort();
 });
 
@@ -631,12 +1286,26 @@ $$('[data-tool]').forEach(btn => {
   });
 });
 
+// Auto-resize textareas based on content
+function autoResize(el) {
+  el.style.height = 'auto';
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 20;
+  const padding = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom);
+  const minH = lineHeight + padding;
+  el.style.height = Math.max(el.scrollHeight, minH) + 'px';
+}
+['#solve-scramble', '#tools-input'].forEach(sel => {
+  const el = $(sel);
+  el.addEventListener('input', () => autoResize(el));
+  autoResize(el);
+});
+
 // Allow Enter key to trigger actions
 $('#solve-scramble').addEventListener('keydown', e => {
-  if (e.key === 'Enter') $('#btn-solve').click();
+  if (e.key === 'Enter') { e.preventDefault(); $('#btn-solve').click(); }
 });
 $('#tools-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter') $('[data-tool="cleanup"]').click();
+  if (e.key === 'Enter') { e.preventDefault(); $('[data-tool="cleanup"]').click(); }
 });
 </script>
 </body>
