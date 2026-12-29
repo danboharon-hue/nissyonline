@@ -1,0 +1,32 @@
+# Stage 1: Compile nissy from source
+FROM gcc:14 AS builder
+WORKDIR /src
+COPY low-memory.patch .
+RUN curl -fsSL --retry 3 -o n.tgz https://nissy.tronto.net/nissy-2.0.8.tar.gz \
+ && echo "15d00718e49dc34a6129307860abf7eece59415d9720a0714a5db5b2c88ce0bc  n.tgz" | sha256sum -c - \
+ && tar xzf n.tgz --strip-components=1 \
+ && patch -p1 < low-memory.patch \
+ && cc -std=c99 -pthread -O3 -DVERSION=\"2.0.8\" -o nissy src/*.c
+
+# Stage 2: Run the web server with baked-in tables
+FROM node:20-slim
+WORKDIR /app
+
+COPY --from=builder /src/nissy /app/nissy-bin
+COPY nissy.sh /app/nissy
+RUN chmod 755 /app/nissy /app/nissy-bin
+
+COPY server.js .
+COPY public/ public/
+
+# Bake pre-generated tables into the image
+COPY tables/ /data/nissy/tables/
+
+ENV NISSY_PATH=/app/nissy
+ENV PORT=8080
+ENV NISSYDATA=/data/nissy
+# Read the 2.5 GB table once into shared memory (needs more than 3 GB of memory)
+ENV NISSY_PRELOAD=1
+
+EXPOSE 8080
+CMD ["node", "server.js"]

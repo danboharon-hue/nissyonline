@@ -1,0 +1,642 @@
+diff -ruN a/src/cube.c b/src/cube.c
+--- a/src/cube.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/cube.c	2026-12-29 21:50:32.938390400 +0200
+@@ -8,12 +8,12 @@
+ 
+ /* Tables ********************************************************************/
+ 
+-static uint16_t         eo_invtable_e[POW2TO11][BINOM12ON4*FACTORIAL4];
+-static uint16_t         eo_invtable_s[POW2TO11][BINOM12ON4*FACTORIAL4];
+-static uint16_t         eo_invtable_m[POW2TO11][BINOM12ON4*FACTORIAL4];
+-static uint16_t         co_invtable[POW3TO7][FACTORIAL8];
+-static uint16_t         cp_invtable[FACTORIAL8];
+-static uint16_t         cpos_invtable[FACTORIAL6];
++static uint16_t         *eo_invtable_e[POW2TO11];
++static uint16_t         *eo_invtable_s[POW2TO11];
++static uint16_t         *eo_invtable_m[POW2TO11];
++static uint16_t         *co_invtable[POW3TO7];
++static uint16_t         *cp_invtable;
++static uint16_t         *cpos_invtable;
+ 
+ /* Functions implementation **************************************************/
+ 
+@@ -765,7 +765,7 @@
+ {
+ 	init_env();
+ 
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+20];
+ 	int b;
+ 	unsigned int ui, meeo, meco, mecp, mecpos;
+@@ -774,7 +774,7 @@
+ 	strcpy(fname, tabledir);
+ 	strcat(fname, "/invtables");
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+ 	b = sizeof(uint16_t);
+@@ -785,19 +785,19 @@
+ 	mecpos = FACTORIAL6;
+ 
+ 	for (ui = 0; ui < POW2TO11; ui++) {
+-		r = r && fread(eo_invtable_e[ui], b, meeo, f) == meeo;
+-		r = r && fread(eo_invtable_m[ui], b, meeo, f) == meeo;
+-		r = r && fread(eo_invtable_s[ui], b, meeo, f) == meeo;
++		r = r && map_ref((void **)&eo_invtable_e[ui], b, meeo, f) == meeo;
++		r = r && map_ref((void **)&eo_invtable_m[ui], b, meeo, f) == meeo;
++		r = r && map_ref((void **)&eo_invtable_s[ui], b, meeo, f) == meeo;
+ 	}
+ 
+ 	for (ui = 0; ui < POW3TO7; ui++) {
+-		r = r && fread(co_invtable[ui], b, meco, f) == meco;
++		r = r && map_ref((void **)&co_invtable[ui], b, meco, f) == meco;
+ 	}
+ 
+-	r = r && fread(cp_invtable,   b, mecp,   f) == mecp;
+-	r = r && fread(cpos_invtable, b, mecpos, f) == mecpos;
++	r = r && map_ref((void **)&cp_invtable,   b, mecp,   f) == mecp;
++	r = r && map_ref((void **)&cpos_invtable, b, mecpos, f) == mecpos;
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+diff -ruN a/src/env.c b/src/env.c
+--- a/src/env.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/env.c	2026-12-29 21:50:39.122171300 +0200
+@@ -1,3 +1,8 @@
++#define _DEFAULT_SOURCE
++#include <fcntl.h>
++#include <pthread.h>
++#include <sys/file.h>
++#include <sys/mman.h>
+ #include "env.h"
+ 
+ bool initialized_env = false;
+@@ -56,3 +61,134 @@
+ 
+ 	initialized_env = true;
+ }
++
++/*
++ * On some hosts scattered reads from disk are very slow. With NISSY_PRELOAD
++ * set, a huge table is read once from start to end into the system's cache,
++ * where every later solve finds it. Needs more memory than the table's size.
++ */
++#define PRELOAD_MIN     ((size_t)1 << 30)
++#define PRELOAD_CHUNK   ((size_t)8 << 20)
++#define PRELOAD_THREADS 8
++
++typedef struct { MapFile *f; int fd; size_t next; pthread_mutex_t m; } Preload;
++
++static bool
++is_cached(char *p, size_t size)
++{
++	unsigned char v[PRELOAD_CHUNK / 4096];
++	size_t i, page = sysconf(_SC_PAGESIZE), n = (size + page - 1) / page;
++
++	if (page < 4096 || mincore(p, size, v) != 0)
++		return false;
++	for (i = 0; i < n; i++)
++		if (!(v[i] & 1))
++			return false;
++
++	return true;
++}
++
++static void *
++preload_worker(void *arg)
++{
++	Preload *l = arg;
++	char *buf = malloc(PRELOAD_CHUNK);
++	size_t pos, size, done;
++	ssize_t r;
++
++	while (buf != NULL) {
++		pthread_mutex_lock(&l->m);
++		pos = l->next;
++		l->next += PRELOAD_CHUNK;
++		pthread_mutex_unlock(&l->m);
++		if (pos >= l->f->size)
++			break;
++		size = l->f->size - pos;
++		if (size > PRELOAD_CHUNK)
++			size = PRELOAD_CHUNK;
++		if (is_cached(l->f->p + pos, size))
++			continue;
++		for (done = 0; done < size; done += r)
++			if ((r = pread(l->fd, buf, size-done, pos+done)) <= 0)
++				break;
++	}
++	free(buf);
++
++	return NULL;
++}
++
++static void
++preload(MapFile *f, int fd)
++{
++	Preload l = { .f = f, .fd = fd, .next = 0 };
++	pthread_t t[PRELOAD_THREADS];
++	int i, n;
++
++	pthread_mutex_init(&l.m, NULL);
++	flock(fd, LOCK_EX); /* Solves starting together: one reads, others wait */
++	for (n = 0; n < PRELOAD_THREADS; n++)
++		if (pthread_create(&t[n], NULL, preload_worker, &l) != 0)
++			break;
++	for (i = 0; i < n; i++)
++		pthread_join(t[i], NULL);
++	flock(fd, LOCK_UN);
++	pthread_mutex_destroy(&l.m);
++}
++
++MapFile *
++map_open(const char *fname)
++{
++	struct stat st;
++	int fd = open(fname, O_RDONLY);
++	MapFile *f = malloc(sizeof(MapFile));
++
++	/* Tables are never generated here, so a missing one is fatal */
++	if (f == NULL || fd < 0 || fstat(fd, &st) != 0) {
++		fprintf(stderr, "Missing table %s\n", fname);
++		exit(1);
++	}
++
++	f->pos  = 0;
++	f->size = st.st_size;
++	f->p    = mmap(NULL, f->size, PROT_READ, MAP_PRIVATE, fd, 0);
++	if (f->p == MAP_FAILED) {
++		fprintf(stderr, "Cannot map table %s\n", fname);
++		exit(1);
++	}
++	if (f->size >= PRELOAD_MIN && getenv("NISSY_PRELOAD") != NULL)
++		preload(f, fd);
++	close(fd);
++
++	return f;
++}
++
++size_t
++map_ref(void **dst, size_t size, size_t n, MapFile *f)
++{
++	if (size * n > f->size - f->pos) {
++		fprintf(stderr, "Table file is too short\n");
++		exit(1);
++	}
++
++	*dst = f->p + f->pos;
++	f->pos += size * n;
++
++	return n;
++}
++
++size_t
++map_copy(void *dst, size_t size, size_t n, MapFile *f)
++{
++	void *src;
++
++	map_ref(&src, size, n, f);
++	memcpy(dst, src, size * n);
++
++	return n;
++}
++
++void
++map_close(MapFile *f)
++{
++	free(f); /* The mapping itself stays until exit */
++}
+diff -ruN a/src/env.h b/src/env.h
+--- a/src/env.h	2025-02-19 17:24:57.000000000 +0200
++++ b/src/env.h	2026-12-29 21:50:32.981910500 +0200
+@@ -12,4 +12,12 @@
+ 
+ void init_env(void);
+ 
++/* Tables are mapped read-only from disk instead of being copied to memory */
++typedef struct { char *p; size_t size, pos; } MapFile;
++
++MapFile *   map_open(const char *fname);
++size_t      map_copy(void *dst, size_t size, size_t n, MapFile *f);
++size_t      map_ref(void **dst, size_t size, size_t n, MapFile *f);
++void        map_close(MapFile *f);
++
+ #endif
+diff -ruN a/src/moves.c b/src/moves.c
+--- a/src/moves.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/moves.c	2026-12-29 21:50:32.993913300 +0200
+@@ -138,17 +138,17 @@
+ };
+ 
+ /* Transition tables, to be loaded up at the beginning */
+-int              epose_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-int              eposs_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-int              eposm_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-int              eofb_mtable[NMOVES][POW2TO11];
+-int              eorl_mtable[NMOVES][POW2TO11];
+-int              eoud_mtable[NMOVES][POW2TO11];
+-int              cp_mtable[NMOVES][FACTORIAL8];
+-int              coud_mtable[NMOVES][POW3TO7];
+-int              cofb_mtable[NMOVES][POW3TO7];
+-int              corl_mtable[NMOVES][POW3TO7];
+-int              cpos_mtable[NMOVES][FACTORIAL6];
++int              *epose_mtable[NMOVES];
++int              *eposs_mtable[NMOVES];
++int              *eposm_mtable[NMOVES];
++int              *eofb_mtable[NMOVES];
++int              *eorl_mtable[NMOVES];
++int              *eoud_mtable[NMOVES];
++int              *cp_mtable[NMOVES];
++int              *coud_mtable[NMOVES];
++int              *cofb_mtable[NMOVES];
++int              *corl_mtable[NMOVES];
++int              *cpos_mtable[NMOVES];
+ 
+ 
+ /* Local functions implementation ********************************************/
+@@ -346,7 +346,7 @@
+ {
+ 	init_env();
+ 
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+20];
+ 	int m, b = sizeof(int);
+ 	bool r = true;
+@@ -369,24 +369,24 @@
+ 	strcpy(fname, tabledir);
+ 	strcat(fname, "/mtables");
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+ 	for (m = 0; m < NMOVES; m++) {
+-		r = r && fread(epose_mtable[m], b, me[0],  f) == me[0];
+-		r = r && fread(eposs_mtable[m], b, me[1],  f) == me[1];
+-		r = r && fread(eposm_mtable[m], b, me[2],  f) == me[2];
+-		r = r && fread(eofb_mtable[m],  b, me[3],  f) == me[3];
+-		r = r && fread(eorl_mtable[m],  b, me[4],  f) == me[4];
+-		r = r && fread(eoud_mtable[m],  b, me[5],  f) == me[5];
+-		r = r && fread(cp_mtable[m],    b, me[6],  f) == me[6];
+-		r = r && fread(coud_mtable[m],  b, me[7],  f) == me[7];
+-		r = r && fread(corl_mtable[m],  b, me[8],  f) == me[8];
+-		r = r && fread(cofb_mtable[m],  b, me[9],  f) == me[9];
+-		r = r && fread(cpos_mtable[m],  b, me[10], f) == me[10];
++		r = r && map_ref((void **)&epose_mtable[m], b, me[0],  f) == me[0];
++		r = r && map_ref((void **)&eposs_mtable[m], b, me[1],  f) == me[1];
++		r = r && map_ref((void **)&eposm_mtable[m], b, me[2],  f) == me[2];
++		r = r && map_ref((void **)&eofb_mtable[m],  b, me[3],  f) == me[3];
++		r = r && map_ref((void **)&eorl_mtable[m],  b, me[4],  f) == me[4];
++		r = r && map_ref((void **)&eoud_mtable[m],  b, me[5],  f) == me[5];
++		r = r && map_ref((void **)&cp_mtable[m],    b, me[6],  f) == me[6];
++		r = r && map_ref((void **)&coud_mtable[m],  b, me[7],  f) == me[7];
++		r = r && map_ref((void **)&corl_mtable[m],  b, me[8],  f) == me[8];
++		r = r && map_ref((void **)&cofb_mtable[m],  b, me[9],  f) == me[9];
++		r = r && map_ref((void **)&cpos_mtable[m],  b, me[10], f) == me[10];
+ 	}
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+diff -ruN a/src/moves.h b/src/moves.h
+--- a/src/moves.h	2025-02-19 17:24:57.000000000 +0200
++++ b/src/moves.h	2026-12-29 21:50:35.365714200 +0200
+@@ -8,17 +8,17 @@
+ /*
+  * Tables are exposed to allow for faster moves in some cases.
+  */
+-extern int              epose_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-extern int              eposs_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-extern int              eposm_mtable[NMOVES][FACTORIAL12/FACTORIAL8];
+-extern int              eofb_mtable[NMOVES][POW2TO11];
+-extern int              eorl_mtable[NMOVES][POW2TO11];
+-extern int              eoud_mtable[NMOVES][POW2TO11];
+-extern int              cp_mtable[NMOVES][FACTORIAL8];
+-extern int              coud_mtable[NMOVES][POW3TO7];
+-extern int              cofb_mtable[NMOVES][POW3TO7];
+-extern int              corl_mtable[NMOVES][POW3TO7];
+-extern int              cpos_mtable[NMOVES][FACTORIAL6];
++extern int              *epose_mtable[NMOVES];
++extern int              *eposs_mtable[NMOVES];
++extern int              *eposm_mtable[NMOVES];
++extern int              *eofb_mtable[NMOVES];
++extern int              *eorl_mtable[NMOVES];
++extern int              *eoud_mtable[NMOVES];
++extern int              *cp_mtable[NMOVES];
++extern int              *coud_mtable[NMOVES];
++extern int              *cofb_mtable[NMOVES];
++extern int              *corl_mtable[NMOVES];
++extern int              *cpos_mtable[NMOVES];
+ 
+ Cube        apply_alg(Alg *alg, Cube cube);
+ Cube        apply_alg_generic(Alg *alg, Cube c, PieceFilter f, bool a);
+diff -ruN a/src/pruning.c b/src/pruning.c
+--- a/src/pruning.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/pruning.c	2026-12-29 21:50:35.389713100 +0200
+@@ -128,8 +128,6 @@
+ void
+ free_pd(PruneData *pd)
+ {
+-	if (pd->generated)
+-		free(pd->ptable);
+ 
+ 	pd->generated = false;
+ }
+@@ -139,14 +137,12 @@
+ {
+ 	bool compact;
+ 	int d, nchunks;
+-	uint64_t oldn, sz;
++	uint64_t oldn;
+ 
+ 	if (pd->generated)
+ 		return;
+ 
+ 	/* TODO: check if memory is enough, otherwise maybe exit gracefully? */
+-	sz = ptablesize(pd) * (pd->compact ? 2 : 1);
+-	pd->ptable = malloc(sz * sizeof(entry_group_t));
+ 
+ 	if (read_ptable_file(pd)) {
+ 		pd->generated = true;
+@@ -494,7 +490,7 @@
+ {
+ 	init_env();
+ 
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+100];
+ 	int i;
+ 	uint64_t r;
+@@ -503,15 +499,15 @@
+ 	strcat(fname, "/");
+ 	strcat(fname, pd->filename);
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+-	r = fread(&(pd->base), sizeof(int), 1, f);
++	r = map_copy(&(pd->base), sizeof(int), 1, f);
+ 	for (i = 0; i < 16; i++)
+-		r += fread(&(pd->count[i]), sizeof(uint64_t), 1, f);
+-	r += fread(pd->ptable, sizeof(entry_group_t), ptablesize(pd), f);
++		r += map_copy(&(pd->count[i]), sizeof(uint64_t), 1, f);
++	r += map_ref((void **)&pd->ptable, sizeof(entry_group_t), ptablesize(pd), f);
+ 
+-	fclose(f);
++	map_close(f);
+ 
+ 	return r == 17 + ptablesize(pd);
+ }
+diff -ruN a/src/symcoord.c b/src/symcoord.c
+--- a/src/symcoord.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/symcoord.c	2026-12-29 21:50:35.435767500 +0200
+@@ -39,15 +39,15 @@
+ 
+ /* Some tables ***************************************************************/
+ 
+-static uint64_t    move_cp_16[NMOVES][CLASSES_CP_16];
+-static uint64_t    move_eofbepos_16[NMOVES][CLASSES_EOFBEPOS_16];
++static uint64_t    *move_cp_16[NMOVES];
++static uint64_t    *move_eofbepos_16[NMOVES];
+ 
+-static int         trans_eofbepos[NTRANS][POW2TO11*BINOM12ON4];
+-static int         trans_epud[NTRANS][FACTORIAL8];
+-static int         trans_cpud_separate[NTRANS][BINOM8ON4];
++static int         *trans_eofbepos[NTRANS];
++static int         *trans_epud[NTRANS];
++static int         *trans_cpud_separate[NTRANS];
+ 
+-static Trans       ttrep_move_cp_16[NMOVES][CLASSES_CP_16];
+-static Trans       ttrep_move_eofbepos_16[NMOVES][CLASSES_EOFBEPOS_16];
++static Trans       *ttrep_move_cp_16[NMOVES];
++static Trans       *ttrep_move_eofbepos_16[NMOVES];
+ 
+ 
+ /* Transformation groups and symmetry data ***********************************/
+@@ -334,11 +334,6 @@
+ void
+ free_sd(SymData *sd)
+ {
+-	if (sd->generated) {
+-		free(sd->class);
+-		free(sd->unsym);
+-		free(sd->transtorep);
+-	}
+ 
+ 	sd->generated = false;
+ }
+@@ -353,10 +348,6 @@
+ 	if (sd->generated)
+ 		return;
+ 
+-	sd->class      = malloc(sd->coord->max * sizeof(uint64_t));
+-	sd->unsym      = malloc(sd->coord->max * sizeof(uint64_t));
+-	sd->transtorep = malloc(sd->coord->max * sizeof(Trans));
+-	sd->selfsim    = malloc(sd->coord->max * sizeof(uint64_t));
+ 
+ 	if (read_symdata_file(sd)) {
+ 		sd->generated = true;
+@@ -405,7 +396,7 @@
+ {
+ 	init_env();
+ 
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+100];
+ 	uint64_t n = sd->coord->max, *sn = &sd->sym_coord->max;
+ 	bool r = true;
+@@ -414,16 +405,16 @@
+ 	strcat(fname, "/");
+ 	strcat(fname, sd->filename);
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+-	r = r && fread(&sd->sym_coord->max, sizeof(uint64_t), 1,   f) == 1;
+-	r = r && fread(sd->unsym,           sizeof(uint64_t), *sn, f) == *sn;
+-	r = r && fread(sd->selfsim,         sizeof(uint64_t), *sn, f) == *sn;
+-	r = r && fread(sd->class,           sizeof(uint64_t), n,   f) == n;
+-	r = r && fread(sd->transtorep,      sizeof(Trans),    n,   f) == n;
++	r = r && map_copy(&sd->sym_coord->max, sizeof(uint64_t), 1,   f) == 1;
++	r = r && map_ref((void **)&sd->unsym,           sizeof(uint64_t), *sn, f) == *sn;
++	r = r && map_ref((void **)&sd->selfsim,         sizeof(uint64_t), *sn, f) == *sn;
++	r = r && map_ref((void **)&sd->class,           sizeof(uint64_t), n,   f) == n;
++	r = r && map_ref((void **)&sd->transtorep,      sizeof(Trans),    n,   f) == n;
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+@@ -434,28 +425,28 @@
+ 
+ 	Move m;
+ 	bool r = true;
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+100];
+ 
+ 	strcpy(fname, tabledir);
+ 	strcat(fname, "/symc_moves");
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+ 	for (m = 0; m < NMOVES; m++) {
+-		r = r && fread(move_cp_16[m], sizeof(uint64_t),
++		r = r && map_ref((void **)&move_cp_16[m], sizeof(uint64_t),
+ 		    CLASSES_CP_16, f) == CLASSES_CP_16;
+-		r = r && fread(move_eofbepos_16[m], sizeof(uint64_t),
++		r = r && map_ref((void **)&move_eofbepos_16[m], sizeof(uint64_t),
+ 		    CLASSES_EOFBEPOS_16, f) == CLASSES_EOFBEPOS_16;
+ 
+-		r = r && fread(ttrep_move_cp_16[m], sizeof(Trans),
++		r = r && map_ref((void **)&ttrep_move_cp_16[m], sizeof(Trans),
+ 		    CLASSES_CP_16, f) == CLASSES_CP_16;
+-		r = r && fread(ttrep_move_eofbepos_16[m], sizeof(Trans),
++		r = r && map_ref((void **)&ttrep_move_eofbepos_16[m], sizeof(Trans),
+ 		    CLASSES_EOFBEPOS_16, f) == CLASSES_EOFBEPOS_16;
+ 	}
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+@@ -466,25 +457,25 @@
+ 
+ 	Trans t;
+ 	bool r = true;
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+100];
+ 
+ 	strcpy(fname, tabledir);
+ 	strcat(fname, "/symc_trans");
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+ 	for (t = 0; t < NTRANS; t++) {
+-		r = r && fread(trans_eofbepos[t], sizeof(int),
++		r = r && map_ref((void **)&trans_eofbepos[t], sizeof(int),
+ 		    POW2TO11*BINOM12ON4, f) == POW2TO11*BINOM12ON4;
+-		r = r && fread(trans_epud[t], sizeof(int),
++		r = r && map_ref((void **)&trans_epud[t], sizeof(int),
+ 		    FACTORIAL8, f) == FACTORIAL8;
+-		r = r && fread(trans_cpud_separate[t], sizeof(int),
++		r = r && map_ref((void **)&trans_cpud_separate[t], sizeof(int),
+ 		    BINOM8ON4, f) == BINOM8ON4;
+ 	}
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+diff -ruN a/src/trans.c b/src/trans.c
+--- a/src/trans.c	2025-02-19 17:24:57.000000000 +0200
++++ b/src/trans.c	2026-12-29 21:50:35.464287700 +0200
+@@ -44,14 +44,14 @@
+ static int              cofb_source[NTRANS];
+ static int              corl_source[NTRANS];
+ 
+-int                     epose_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-int                     eposs_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-int                     eposm_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-int                     eo_ttable[NTRANS][POW2TO11];
+-int                     cp_ttable[NTRANS][FACTORIAL8];
+-int                     co_ttable[NTRANS][POW3TO7];
+-int                     cpos_ttable[NTRANS][FACTORIAL6];
+-Move                    moves_ttable[NTRANS][NMOVES];
++int                     *epose_ttable[NTRANS];
++int                     *eposs_ttable[NTRANS];
++int                     *eposm_ttable[NTRANS];
++int                     *eo_ttable[NTRANS];
++int                     *cp_ttable[NTRANS];
++int                     *co_ttable[NTRANS];
++int                     *cpos_ttable[NTRANS];
++Move                    *moves_ttable[NTRANS];
+ 
+ /* Local functions implementation ********************************************/
+ 
+@@ -60,7 +60,7 @@
+ {
+ 	init_env();
+ 
+-	FILE *f;
++	MapFile *f;
+ 	char fname[strlen(tabledir)+20];
+ 	int b = sizeof(int);
+ 	bool r = true;
+@@ -82,21 +82,21 @@
+ 	strcat(fname, "/");
+ 	strcat(fname, "ttables");
+ 
+-	if ((f = fopen(fname, "rb")) == NULL)
++	if ((f = map_open(fname)) == NULL)
+ 		return false;
+ 
+ 	for (m = 0; m < NTRANS; m++) {
+-		r = r && fread(epose_ttable[m], b, me[0], f) == me[0];
+-		r = r && fread(eposs_ttable[m], b, me[1], f) == me[1];
+-		r = r && fread(eposm_ttable[m], b, me[2], f) == me[2];
+-		r = r && fread(eo_ttable[m],    b, me[3], f) == me[3];
+-		r = r && fread(cp_ttable[m],    b, me[4], f) == me[4];
+-		r = r && fread(co_ttable[m],    b, me[5], f) == me[5];
+-		r = r && fread(cpos_ttable[m],  b, me[6], f) == me[6];
+-		r = r && fread(moves_ttable[m], b, me[7], f) == me[7];
++		r = r && map_ref((void **)&epose_ttable[m], b, me[0], f) == me[0];
++		r = r && map_ref((void **)&eposs_ttable[m], b, me[1], f) == me[1];
++		r = r && map_ref((void **)&eposm_ttable[m], b, me[2], f) == me[2];
++		r = r && map_ref((void **)&eo_ttable[m],    b, me[3], f) == me[3];
++		r = r && map_ref((void **)&cp_ttable[m],    b, me[4], f) == me[4];
++		r = r && map_ref((void **)&co_ttable[m],    b, me[5], f) == me[5];
++		r = r && map_ref((void **)&cpos_ttable[m],  b, me[6], f) == me[6];
++		r = r && map_ref((void **)&moves_ttable[m], b, me[7], f) == me[7];
+ 	}
+ 
+-	fclose(f);
++	map_close(f);
+ 	return r;
+ }
+ 
+diff -ruN a/src/trans.h b/src/trans.h
+--- a/src/trans.h	2025-02-19 17:24:57.000000000 +0200
++++ b/src/trans.h	2026-12-29 21:50:35.485288900 +0200
+@@ -7,14 +7,14 @@
+  * Tables are exposed to allow faster partial transformations in some
+  * specific cases (in symcoord)
+  */
+-extern int               epose_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-extern int               eposs_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-extern int               eposm_ttable[NTRANS][FACTORIAL12/FACTORIAL8];
+-extern int               eo_ttable[NTRANS][POW2TO11];
+-extern int               cp_ttable[NTRANS][FACTORIAL8];
+-extern int               co_ttable[NTRANS][POW3TO7];
+-extern int               cpos_ttable[NTRANS][FACTORIAL6];
+-extern Move              moves_ttable[NTRANS][NMOVES];
++extern int               *epose_ttable[NTRANS];
++extern int               *eposs_ttable[NTRANS];
++extern int               *eposm_ttable[NTRANS];
++extern int               *eo_ttable[NTRANS];
++extern int               *cp_ttable[NTRANS];
++extern int               *co_ttable[NTRANS];
++extern int               *cpos_ttable[NTRANS];
++extern Move              *moves_ttable[NTRANS];
+ 
+ Cube        apply_trans(Trans t, Cube cube);
+ Trans       inverse_trans(Trans t);
